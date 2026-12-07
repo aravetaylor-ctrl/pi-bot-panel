@@ -1,7 +1,7 @@
 // Everything the web panel and the MCP tools can do, in one place, with the
 // role check done here against the user row loaded from the database.
 import type { Query } from "./db";
-import type { User } from "./auth";
+import { createApiKey, type User } from "./auth";
 
 export class Forbidden extends Error {
   constructor(message: string) {
@@ -163,4 +163,18 @@ export async function recentAudit(q: Query, user: User, limit = 20) {
       order by l.at desc limit $2`,
     [ids, limit],
   );
+}
+
+/** Owner hands a person an MCP key that acts with that person's role. Shown once. */
+export async function issueKeyFor(q: Query, actor: User, targetUserId: number, label: string) {
+  if (actor.role !== "owner") throw new Forbidden("Only the owner can issue keys for other people.");
+  const rows = await q(`select id, role, account_id from users where id = $1`, [targetUserId]);
+  if (!rows.length) throw new Error("No such person.");
+  const key = await createApiKey(q, targetUserId, label);
+  await q(`insert into audit_log (user_id, via, action, account_id, detail) values ($1, 'web', 'issue_key', $2, $3::jsonb)`, [
+    actor.id,
+    rows[0].account_id,
+    JSON.stringify({ for_user: targetUserId, role: rows[0].role, label }),
+  ]);
+  return key;
 }
