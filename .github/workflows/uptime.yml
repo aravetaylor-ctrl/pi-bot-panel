@@ -5,6 +5,11 @@ on:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
+    inputs:
+      simulate_outage:
+        description: "Test the alert by checking an address that doesn't exist"
+        type: boolean
+        default: false
 permissions:
   issues: write
 jobs:
@@ -14,8 +19,10 @@ jobs:
       - name: Check /api/health
         id: health
         run: |
+          url=https://pi-bot-panel.vercel.app/api/health
+          if [ "${{ inputs.simulate_outage }}" = "true" ]; then url=https://pi-bot-panel.vercel.app/api/health-missing; fi
           for i in 1 2; do
-            body=$(curl -s -m 20 -w '\n%{http_code}' https://pi-bot-panel.vercel.app/api/health || true)
+            body=$(curl -s -m 20 -w '\n%{http_code}' "$url" || true)
             code=$(echo "$body" | tail -n1)
             echo "try $i: $code $(echo "$body" | head -n1)"
             if [ "$code" = "200" ] && echo "$body" | grep -q '"ok":true'; then echo "ok=true" >> "$GITHUB_OUTPUT"; exit 0; fi
@@ -29,7 +36,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           open=$(gh issue list -R "$REPO" --label outage --state open --json number --jq '.[0].number')
-          msg="Health check failed at $(date -u +%FT%TZ). https://pi-bot-panel.vercel.app/api/health"
+          msg="Health check failed at $(date -u +%FT%TZ) (simulated: ${{ inputs.simulate_outage || false }}). https://pi-bot-panel.vercel.app/api/health"
           if [ -n "$open" ]; then gh issue comment "$open" -R "$REPO" --body "$msg";
           else gh label create outage -R "$REPO" --color B60205 --force >/dev/null 2>&1 || true;
                gh issue create -R "$REPO" --title "Pi Bot Panel is down" --label outage --assignee carterbrich04-stack --body "$msg"; fi
