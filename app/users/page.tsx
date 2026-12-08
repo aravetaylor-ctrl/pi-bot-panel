@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { ActionForm } from "@/components/ActionForm";
-import { addUserAction } from "../actions";
+import { addUserAction, issueKeyAction } from "../actions";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 
@@ -19,10 +19,17 @@ export default async function UsersPage() {
       <h1>People</h1>
       <p className="sub">Owner: sees and controls every account. Mirror: sees and controls only its own account. Viewer: read-only, own account.</p>
       <table>
-        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Account</th><th>Added</th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Account</th><th>Added</th><th>MCP key for this person</th></tr></thead>
         <tbody>
           {people.map((p) => (
-            <tr key={p.id}><td>{p.name}</td><td>{p.email}</td><td>{p.role}</td><td>{p.account_id}</td><td>{new Date(p.created_at).toLocaleDateString()}</td></tr>
+            <tr key={p.id}><td>{p.name}</td><td>{p.email}</td><td>{p.role}</td><td>{p.account_id}</td><td>{new Date(p.created_at).toLocaleDateString()}</td>
+              <td>
+                <ActionForm action={issueKeyAction} className="inline">
+                  <input type="hidden" name="user_id" value={p.id} />
+                  <input name="label" placeholder="label" style={{ width: 120 }} />
+                  <button className="ghost">Issue key</button>
+                </ActionForm>
+              </td></tr>
           ))}
         </tbody>
       </table>

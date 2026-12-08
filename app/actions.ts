@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, ruleMessage } from "@/lib/db";
 import { createApiKey, login, makeSession, SESSION_COOKIE } from "@/lib/auth";
-import { Forbidden, setBetSize, setPaused } from "@/lib/core";
+import { Forbidden, issueKeyFor, setBetSize, setPaused } from "@/lib/core";
 import { addUser, initialSetup, userCount } from "@/lib/setup";
 import { requireUser } from "@/lib/session";
 
@@ -131,6 +131,17 @@ export async function addUserAction(_prev: FormState, fd: FormData): Promise<For
   } catch (e) {
     const msg = (e as Error).message ?? "";
     if (/unique/i.test(msg)) return { error: "That email already has a login." };
+    return friendly(e);
+  }
+}
+
+export async function issueKeyAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  try {
+    const key = await issueKeyFor(await db(), user, Number(str(fd, "user_id")), str(fd, "label") || "issued by owner");
+    revalidatePath("/users");
+    return { secret: key };
+  } catch (e) {
     return friendly(e);
   }
 }
