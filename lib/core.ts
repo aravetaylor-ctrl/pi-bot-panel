@@ -122,9 +122,15 @@ export const TRADES_CSV_COLUMNS = [
   "cost_usd", "exit_price", "closed_at", "exit_reason", "pnl_usd", "source",
 ] as const;
 
-function csvCell(v: unknown): string {
+/** Columns that hold real numbers; they are written as-is so a spreadsheet keeps them numeric (e.g. -0.4). */
+const CSV_NUMERIC = new Set<string>(["id", "entry_price", "cost_usd", "exit_price", "pnl_usd"]);
+
+function csvCell(column: string, v: unknown): string {
   if (v === null || v === undefined) return "";
-  const s = String(v);
+  let s = String(v);
+  // Text that a spreadsheet would run as a formula (=, +, -, @, tab, CR) gets a leading
+  // apostrophe so it opens as plain text. Numeric columns are never touched.
+  if (!CSV_NUMERIC.has(column) && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -132,7 +138,7 @@ function csvCell(v: unknown): string {
 export async function tradesCsv(q: Query, user: User): Promise<string> {
   const trades = await queryTrades(q, user, { limit: 1000 }, 1000);
   const lines = [TRADES_CSV_COLUMNS.join(",")];
-  for (const t of trades) lines.push(TRADES_CSV_COLUMNS.map((c) => csvCell(t[c])).join(","));
+  for (const t of trades) lines.push(TRADES_CSV_COLUMNS.map((c) => csvCell(c, t[c])).join(","));
   return lines.join("\r\n") + "\r\n";
 }
 

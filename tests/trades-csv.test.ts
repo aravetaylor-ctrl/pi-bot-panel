@@ -51,4 +51,28 @@ describe("trades CSV", () => {
     for (let i = 0; i < 120; i++) await insertTrade(q, "mirror", 1);
     expect(rows(await tradesCsv(q, users.owner))).toHaveLength(122);
   });
+
+  it("keeps formula-like text as plain text", async () => {
+    await q(
+      `update trades set exit_reason = '=HYPERLINK("http://evil.example")', round_slug = '+SUM(A1)',
+                         strength = '@cmd', exit_price = 0.5, closed_at = now()
+        where account_id = 'main'`,
+    );
+    const csv = await tradesCsv(q, users.owner);
+    const main = csv.split(/\r?\n/).find((l) => l.split(",")[1] === "main")!;
+    expect(main).toContain(`"'=HYPERLINK(""http://evil.example"")"`);
+    expect(main).toContain(",'+SUM(A1),");
+    expect(main).toContain(",'@cmd,");
+    // No cell in the file starts with a formula character.
+    const cells = csv.trim().split(/\r?\n/).flatMap((l) => l.split(",")).map((c) => c.replace(/^"/, ""));
+    expect(cells.filter((c) => /^[=+@]/.test(c))).toEqual([]);
+  });
+
+  it("keeps real numbers numeric, including negative P&L", async () => {
+    const mirror = rows(await tradesCsv(q, users.mirror))[0];
+    const col = (name: string) => mirror[HEADER.split(",").indexOf(name)];
+    expect(col("pnl_usd")).toBe("-0.4");
+    expect(col("cost_usd")).toBe("1.5");
+    expect(Number(col("pnl_usd"))).toBe(-0.4);
+  });
 });
